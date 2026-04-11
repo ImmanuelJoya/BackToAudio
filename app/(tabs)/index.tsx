@@ -19,6 +19,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 const { width, height } = Dimensions.get('window');
 
@@ -57,7 +58,7 @@ const generateWaveform = (bars: number = 50): number[] => {
 const extractMetadata = (filename: string): { name: string; artist: string } => {
   // Remove extension
   const nameWithoutExt = filename.replace(/\.[^/.]+$/, '');
-  
+
   // Try to split by common separators: " - ", " – ", "-", "–"
   const separators = [' - ', ' – ', '-', '–'];
   for (const sep of separators) {
@@ -69,7 +70,7 @@ const extractMetadata = (filename: string): { name: string; artist: string } => 
       };
     }
   }
-  
+
   // If no separator found, return as-is
   return {
     name: nameWithoutExt,
@@ -82,7 +83,7 @@ const AnimatedMeshBackground = ({ isPlaying }: { isPlaying: boolean }) => {
 
   useEffect(() => {
     let animation: Animated.CompositeAnimation;
-    
+
     if (isPlaying) {
       animation = Animated.loop(
         Animated.timing(animValue, {
@@ -111,7 +112,7 @@ const AnimatedMeshBackground = ({ isPlaying }: { isPlaying: boolean }) => {
     inputRange: [0, 0.5, 1],
     outputRange: [0, 30, 0],
   });
-  
+
   const blob1Y = animValue.interpolate({
     inputRange: [0, 0.5, 1],
     outputRange: [0, 20, 0],
@@ -135,7 +136,7 @@ const AnimatedMeshBackground = ({ isPlaying }: { isPlaying: boolean }) => {
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
       />
-      
+
       <Animated.View
         style={[
           styles.blob,
@@ -153,7 +154,7 @@ const AnimatedMeshBackground = ({ isPlaying }: { isPlaying: boolean }) => {
           },
         ]}
       />
-      
+
       <Animated.View
         style={[
           styles.blob,
@@ -170,7 +171,7 @@ const AnimatedMeshBackground = ({ isPlaying }: { isPlaying: boolean }) => {
           },
         ]}
       />
-      
+
       <Animated.View
         style={[
           styles.blob,
@@ -201,13 +202,13 @@ export default function MusicPlayerScreen() {
   const [isSeeking, setIsSeeking] = useState(false);
   const [seekProgress, setSeekProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  
+
   const player = useAudioPlayer(null);
   const status = useAudioPlayerStatus(player);
-  
+
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
-  
+
   const waveformRef = useRef<View>(null);
   const [waveformLayout, setWaveformLayout] = useState({ x: 0, width: 0 });
 
@@ -228,13 +229,13 @@ export default function MusicPlayerScreen() {
     try {
       const savedTracks = await AsyncStorage.getItem(STORAGE_KEYS.TRACKS);
       const lastPlayed = await AsyncStorage.getItem(STORAGE_KEYS.LAST_PLAYED);
-      
+
       if (savedTracks) {
         const parsed = JSON.parse(savedTracks);
         // Validate URIs still exist
         const validTracks = await validateTracks(parsed);
         setTracks(validTracks);
-        
+
         if (lastPlayed && validTracks.length > 0) {
           const lastIndex = parseInt(lastPlayed, 10);
           if (lastIndex >= 0 && lastIndex < validTracks.length) {
@@ -291,7 +292,7 @@ export default function MusicPlayerScreen() {
           Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
         ])
       ).start();
-      
+
       Animated.loop(
         Animated.timing(rotateAnim, {
           toValue: 1,
@@ -362,7 +363,7 @@ export default function MusicPlayerScreen() {
         copyToCacheDirectory: false, // Don't copy, use original URI
         multiple: true,
       });
-      
+
       if (!result.canceled && result.assets) {
         const newTracks: Track[] = result.assets.map((asset, index) => {
           const metadata = extractMetadata(asset.name || 'Unknown');
@@ -373,20 +374,20 @@ export default function MusicPlayerScreen() {
             artist: metadata.artist,
           };
         });
-        
+
         // Check for duplicates
         const existingUris = new Set(tracks.map(t => t.uri));
         const uniqueNewTracks = newTracks.filter(t => !existingUris.has(t.uri));
-        
+
         if (uniqueNewTracks.length < newTracks.length) {
           Alert.alert(
             'Duplicates Skipped',
             `${newTracks.length - uniqueNewTracks.length} file(s) already in library.`
           );
         }
-        
+
         setTracks(prev => [...prev, ...uniqueNewTracks]);
-        
+
         // Auto-play first new track if none selected
         if (currentTrackIndex === -1 && uniqueNewTracks.length > 0) {
           setCurrentTrackIndex(tracks.length);
@@ -405,8 +406,8 @@ export default function MusicPlayerScreen() {
       'Are you sure you want to remove all tracks?',
       [
         { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Clear', 
+        {
+          text: 'Clear',
           style: 'destructive',
           onPress: async () => {
             player.pause();
@@ -424,7 +425,7 @@ export default function MusicPlayerScreen() {
       Alert.alert('No Track Selected', 'Add music to start playing.');
       return;
     }
-    
+
     if (status?.playing) {
       player.pause();
     } else {
@@ -464,11 +465,11 @@ export default function MusicPlayerScreen() {
   const WaveformSeekbar = () => {
     const totalBars = waveformData.length;
     const seekIndex = Math.floor((displayProgress / 100) * totalBars);
-    
+
     return (
-      <View 
+      <View
         ref={waveformRef}
-        style={styles.waveformContainer} 
+        style={styles.waveformContainer}
         {...panResponder.panHandlers}
         onLayout={(event) => {
           const { x, width } = event.nativeEvent.layout;
@@ -479,7 +480,7 @@ export default function MusicPlayerScreen() {
           {waveformData.map((height, index) => {
             const isPlayed = index <= seekIndex;
             const barHeight = Math.max(6, height * 45);
-            
+
             return (
               <View
                 key={`top-${index}`}
@@ -495,12 +496,12 @@ export default function MusicPlayerScreen() {
             );
           })}
         </View>
-        
+
         <View style={styles.waveformRowMirror}>
           {waveformData.map((height, index) => {
             const isPlayed = index <= seekIndex;
             const barHeight = Math.max(6, height * 45);
-            
+
             return (
               <View
                 key={`bottom-${index}`}
@@ -521,8 +522,8 @@ export default function MusicPlayerScreen() {
   };
 
   const ControlButton = ({ icon, onPress, active = false, size = 20 }: any) => (
-    <TouchableOpacity 
-      onPress={onPress} 
+    <TouchableOpacity
+      onPress={onPress}
       style={[styles.controlBtn, active && styles.controlBtnActive]}
       activeOpacity={0.7}
       hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -533,18 +534,18 @@ export default function MusicPlayerScreen() {
 
   const PlayPauseButton = () => {
     const isPlaying = status?.playing;
-    
+
     return (
-      <TouchableOpacity 
+      <TouchableOpacity
         onPress={togglePlayPause}
         style={[styles.playBtn, isPlaying && styles.playBtnActive]}
         activeOpacity={0.7}
         hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }}
       >
-        <Ionicons 
-          name={isPlaying ? "pause" : "play"} 
-          size={28} 
-          color={isPlaying ? ACCENT_COLOR : '#fff'} 
+        <Ionicons
+          name={isPlaying ? "pause" : "play"}
+          size={28}
+          color={isPlaying ? ACCENT_COLOR : '#fff'}
         />
       </TouchableOpacity>
     );
@@ -563,116 +564,118 @@ export default function MusicPlayerScreen() {
   }
 
   return (
-    <ThemedView style={styles.container}>
-      <StatusBar barStyle="light-content" />
-      
-      <AnimatedMeshBackground isPlaying={!!status?.playing} />
-      
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.iconBtn} activeOpacity={0.7}>
-          <Ionicons name="chevron-down" size={24} color="#8b92a8" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Now Playing</Text>
-        <TouchableOpacity style={styles.iconBtn} activeOpacity={0.7} onPress={clearLibrary}>
-          <Ionicons name="trash-outline" size={20} color="#8b92a8" />
-        </TouchableOpacity>
-      </View>
+    <GestureHandlerRootView style={styles.container}>
+      <ThemedView style={styles.container}>
+        <StatusBar barStyle="light-content" />
 
-      {/* Error Banner */}
-      {error && (
-        <View style={styles.errorBanner}>
-          <Text style={styles.errorText}>{error}</Text>
-        </View>
-      )}
+        <AnimatedMeshBackground isPlaying={!!status?.playing} />
 
-      <View style={styles.mainContent}>
-        <View style={styles.leftPanel}>
-          <View style={styles.trackInfoSection}>
-            <Text style={styles.trackTitle} numberOfLines={2}>
-              {currentTrack?.name || 'Select a Track'}
-            </Text>
-            <Text style={styles.trackArtist}>
-              {currentTrack?.artist || 'Add music to play'}
-            </Text>
-          </View>
-
-          <View style={styles.controlStrip}>
-            <ControlButton icon="repeat" size={18} />
-            <ControlButton icon="play-skip-back" onPress={playPrevious} />
-            <PlayPauseButton />
-            <ControlButton icon="play-skip-forward" onPress={playNext} />
-            <TouchableOpacity 
-              style={[styles.likeBtn, isLiked && styles.likeBtnActive]}
-              onPress={() => setIsLiked(!isLiked)}
-              activeOpacity={0.7}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            >
-              <Ionicons 
-                name={isLiked ? "heart" : "heart-outline"} 
-                size={20} 
-                color={isLiked ? ACCENT_COLOR : '#8b92a8'} 
-              />
-            </TouchableOpacity>
-          </View>
+        {/* Header */}
+        <View style={styles.header}>
+          <TouchableOpacity style={styles.iconBtn} activeOpacity={0.7}>
+            <Ionicons name="chevron-down" size={24} color="#8b92a8" />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Now Playing</Text>
+          <TouchableOpacity style={styles.iconBtn} activeOpacity={0.7} onPress={clearLibrary}>
+            <Ionicons name="trash-outline" size={20} color="#8b92a8" />
+          </TouchableOpacity>
         </View>
 
-        <View style={styles.rightPanel}>
-          <View style={styles.albumContainer}>
-            <View style={styles.albumRing}>
-              <View style={styles.albumRingInner}>
-                <Animated.View style={[styles.albumArtWrapper, { transform: [{ rotate: spin }] }]}>
-                  <View style={styles.albumArt}>
-                    {currentTrack ? (
-                      <Ionicons name="musical-note" size={60} color={ACCENT_COLOR} />
-                    ) : (
-                      <Ionicons name="musical-notes" size={50} color="#4a4f63" />
-                    )}
-                  </View>
-                </Animated.View>
+        {/* Error Banner */}
+        {error && (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorText}>{error}</Text>
+          </View>
+        )}
+
+        <View style={styles.mainContent}>
+          <View style={styles.leftPanel}>
+            <View style={styles.trackInfoSection}>
+              <Text style={styles.trackTitle} numberOfLines={2}>
+                {currentTrack?.name || 'Select a Track'}
+              </Text>
+              <Text style={styles.trackArtist}>
+                {currentTrack?.artist || 'Add music to play'}
+              </Text>
+            </View>
+
+            <View style={styles.controlStrip}>
+              <ControlButton icon="repeat" size={18} />
+              <ControlButton icon="play-skip-back" onPress={playPrevious} />
+              <PlayPauseButton />
+              <ControlButton icon="play-skip-forward" onPress={playNext} />
+              <TouchableOpacity
+                style={[styles.likeBtn, isLiked && styles.likeBtnActive]}
+                onPress={() => setIsLiked(!isLiked)}
+                activeOpacity={0.7}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons
+                  name={isLiked ? "heart" : "heart-outline"}
+                  size={20}
+                  color={isLiked ? ACCENT_COLOR : '#8b92a8'}
+                />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <View style={styles.rightPanel}>
+            <View style={styles.albumContainer}>
+              <View style={styles.albumRing}>
+                <View style={styles.albumRingInner}>
+                  <Animated.View style={[styles.albumArtWrapper, { transform: [{ rotate: spin }] }]}>
+                    <View style={styles.albumArt}>
+                      {currentTrack ? (
+                        <Ionicons name="musical-note" size={60} color={ACCENT_COLOR} />
+                      ) : (
+                        <Ionicons name="musical-notes" size={50} color="#4a4f63" />
+                      )}
+                    </View>
+                  </Animated.View>
+                </View>
               </View>
             </View>
           </View>
         </View>
-      </View>
 
-      <View style={styles.bottomSection}>
-        <View style={styles.timeRow}>
-          <Text style={styles.timeText}>
-            {formatTime(isSeeking ? (seekProgress / 100) * (status?.duration || 0) : status?.currentTime)}
-          </Text>
-          <Text style={styles.timeText}>{formatTime(status?.duration)}</Text>
+        <View style={styles.bottomSection}>
+          <View style={styles.timeRow}>
+            <Text style={styles.timeText}>
+              {formatTime(isSeeking ? (seekProgress / 100) * (status?.duration || 0) : status?.currentTime)}
+            </Text>
+            <Text style={styles.timeText}>{formatTime(status?.duration)}</Text>
+          </View>
+
+          <WaveformSeekbar />
+
+          {!currentTrack && (
+            <TouchableOpacity
+              style={styles.addButton}
+              onPress={pickMusicFiles}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.addButtonText}>Add Music</Text>
+              <Ionicons name="add-circle" size={20} color={ACCENT_COLOR} />
+            </TouchableOpacity>
+          )}
+
+          {/* 🆕 NEW: Track counter */}
+          {tracks.length > 0 && (
+            <Text style={styles.trackCounter}>
+              {tracks.length} {tracks.length === 1 ? 'track' : 'tracks'} in library
+            </Text>
+          )}
         </View>
 
-        <WaveformSeekbar />
-
-        {!currentTrack && (
-          <TouchableOpacity 
-            style={styles.addButton} 
-            onPress={pickMusicFiles}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.addButtonText}>Add Music</Text>
-            <Ionicons name="add-circle" size={20} color={ACCENT_COLOR} />
-          </TouchableOpacity>
-        )}
-        
-        {/* 🆕 NEW: Track counter */}
-        {tracks.length > 0 && (
-          <Text style={styles.trackCounter}>
-            {tracks.length} {tracks.length === 1 ? 'track' : 'tracks'} in library
-          </Text>
-        )}
-      </View>
-
-      <TouchableOpacity 
-        style={styles.fab} 
-        onPress={pickMusicFiles}
-        activeOpacity={0.7}
-      >
-        <Ionicons name="add" size={28} color="#fff" />
-      </TouchableOpacity>
-    </ThemedView>
+        <TouchableOpacity
+          style={styles.fab}
+          onPress={pickMusicFiles}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="add" size={28} color="#fff" />
+        </TouchableOpacity>
+      </ThemedView>
+    </GestureHandlerRootView>
   );
 }
 
@@ -681,7 +684,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: BG_COLOR,
   },
-  
+
   // 🆕 NEW: Loading styles
   loadingContainer: {
     justifyContent: 'center',
@@ -692,7 +695,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
     fontSize: 16,
   },
-  
+
   // 🆕 NEW: Error banner
   errorBanner: {
     backgroundColor: 'rgba(255, 107, 107, 0.2)',
@@ -708,13 +711,13 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 14,
   },
-  
+
   blob: {
     position: 'absolute',
     borderRadius: 200,
     opacity: 0.6,
   },
-  
+
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -739,7 +742,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.1)',
   },
-  
+
   mainContent: {
     flex: 1,
     flexDirection: 'row',
@@ -747,7 +750,7 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     alignItems: 'center',
   },
-  
+
   leftPanel: {
     width: 110,
     justifyContent: 'center',
@@ -776,7 +779,7 @@ const styles = StyleSheet.create({
     color: '#8b92a8',
     marginTop: 4,
   },
-  
+
   controlStrip: {
     backgroundColor: 'rgba(26, 29, 38, 0.6)',
     borderRadius: 30,
@@ -838,7 +841,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,107,107,0.5)',
     backgroundColor: 'rgba(255,107,107,0.1)',
   },
-  
+
   rightPanel: {
     flex: 1,
     justifyContent: 'center',
@@ -890,7 +893,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 80,
   },
-  
+
   bottomSection: {
     paddingHorizontal: 24,
     paddingBottom: 50,
@@ -908,7 +911,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     fontWeight: '500',
   },
-  
+
   waveformContainer: {
     height: 110,
     width: width - 48,
@@ -937,7 +940,7 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: '#4a4f63',
   },
-  
+
   addButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -957,7 +960,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
   },
-  
+
   // 🆕 NEW: Track counter
   trackCounter: {
     color: '#666',
@@ -965,7 +968,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
     fontSize: 12,
   },
-  
+
   fab: {
     position: 'absolute',
     bottom: 30,
