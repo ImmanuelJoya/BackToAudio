@@ -1,10 +1,14 @@
 import { ThemedView } from '@/components/themed-view';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   Animated,
   Dimensions,
   GestureResponderEvent,
@@ -18,18 +22,27 @@ import {
 
 const { width, height } = Dimensions.get('window');
 
+// 🆕 NEW: Storage keys
+const STORAGE_KEYS = {
+  TRACKS: '@sonic_tracks',
+  LAST_PLAYED: '@sonic_last_played',
+  PLAYLISTS: '@sonic_playlists',
+};
+
 interface Track {
   id: string;
   uri: string;
   name: string;
   artist: string;
+  album?: string;
+  duration?: number;
+  artwork?: string;
 }
 
 const ACCENT_COLOR = '#FF6B6B';
 const BG_COLOR = '#0f1117';
 const CARD_BG = '#1a1d26';
 const SHADOW_DARK = '#0a0c10';
-const SHADOW_LIGHT = '#252a36';
 
 const generateWaveform = (bars: number = 50): number[] => {
   return Array.from({ length: bars }, (_, i) => {
@@ -40,7 +53,30 @@ const generateWaveform = (bars: number = 50): number[] => {
   });
 };
 
-// FIXED: Smoother background animation
+// 🆕 NEW: Extract metadata from filename
+const extractMetadata = (filename: string): { name: string; artist: string } => {
+  // Remove extension
+  const nameWithoutExt = filename.replace(/\.[^/.]+$/, '');
+  
+  // Try to split by common separators: " - ", " – ", "-", "–"
+  const separators = [' - ', ' – ', '-', '–'];
+  for (const sep of separators) {
+    const parts = nameWithoutExt.split(sep);
+    if (parts.length >= 2) {
+      return {
+        artist: parts[0].trim(),
+        name: parts.slice(1).join(' - ').trim(),
+      };
+    }
+  }
+  
+  // If no separator found, return as-is
+  return {
+    name: nameWithoutExt,
+    artist: 'Unknown Artist',
+  };
+};
+
 const AnimatedMeshBackground = ({ isPlaying }: { isPlaying: boolean }) => {
   const animValue = useRef(new Animated.Value(0)).current;
 
@@ -156,22 +192,88 @@ const AnimatedMeshBackground = ({ isPlaying }: { isPlaying: boolean }) => {
 };
 
 export default function MusicPlayerScreen() {
+  // 🆕 NEW: Loading state
+  const [isLoading, setIsLoading] = useState(true);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [currentTrackIndex, setCurrentTrackIndex] = useState<number>(-1);
   const [isLiked, setIsLiked] = useState(false);
   const [waveformData] = useState(generateWaveform(50));
   const [isSeeking, setIsSeeking] = useState(false);
   const [seekProgress, setSeekProgress] = useState(0);
+  const [error, setError] = useState<string | null>(null);
   
   const player = useAudioPlayer(null);
   const status = useAudioPlayerStatus(player);
   
-  // FIXED: Use useRef correctly for Animated.Value
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
   
   const waveformRef = useRef<View>(null);
   const [waveformLayout, setWaveformLayout] = useState({ x: 0, width: 0 });
+
+  // 🆕 NEW: Load saved tracks on mount
+  useEffect(() => {
+    loadSavedTracks();
+  }, []);
+
+  // 🆕 NEW: Save tracks whenever they change
+  useEffect(() => {
+    if (!isLoading) {
+      saveTracks();
+    }
+  }, [tracks, currentTrackIndex]);
+
+  // 🆕 NEW: Load tracks from storage
+  const loadSavedTracks = async () => {
+    try {
+      const savedTracks = await AsyncStorage.getItem(STORAGE_KEYS.TRACKS);
+      const lastPlayed = await AsyncStorage.getItem(STORAGE_KEYS.LAST_PLAYED);
+      
+      if (savedTracks) {
+        const parsed = JSON.parse(savedTracks);
+        // Validate URIs still exist
+        const validTracks = await validateTracks(parsed);
+        setTracks(validTracks);
+        
+        if (lastPlayed && validTracks.length > 0) {
+          const lastIndex = parseInt(lastPlayed, 10);
+          if (lastIndex >= 0 && lastIndex < validTracks.length) {
+            setCurrentTrackIndex(lastIndex);
+          }
+        }
+      }
+    } catch (err) {
+      console.error('Error loading tracks:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // 🆕 NEW: Validate tracks still exist
+  const validateTracks = async (trackList: Track[]): Promise<Track[]> => {
+    const validTracks: Track[] = [];
+    for (const track of trackList) {
+      try {
+        const fileInfo = await FileSystem.getInfoAsync(track.uri);
+        if (fileInfo.exists) {
+          validTracks.push(track);
+        }
+      } catch {
+        // File doesn't exist, skip it
+      }
+    }
+    return validTracks;
+  };
+
+  // 🆕 NEW: Save tracks to storage
+  const saveTracks = async () => {
+    try {
+      await AsyncStorage.setItem(STORAGE_KEYS.TRACKS, JSON.stringify(tracks));
+      await AsyncStorage.setItem(STORAGE_KEYS.LAST_PLAYED, currentTrackIndex.toString());
+    } catch (err) {
+      console.error('Error saving tracks:', err);
+    }
+  };
 
   useEffect(() => {
     setAudioModeAsync({
@@ -205,8 +307,14 @@ export default function MusicPlayerScreen() {
 
   useEffect(() => {
     if (currentTrackIndex >= 0 && tracks[currentTrackIndex]) {
-      player.replace(tracks[currentTrackIndex].uri);
-      player.play();
+      try {
+        player.replace(tracks[currentTrackIndex].uri);
+        player.play();
+        setError(null);
+      } catch (err) {
+        setError('Failed to load track');
+        console.error('Playback error:', err);
+      }
     }
   }, [currentTrackIndex, tracks]);
 
@@ -246,42 +354,80 @@ export default function MusicPlayerScreen() {
     })
   ).current;
 
+  // 🆕 NEW: Improved file picker with metadata
   const pickMusicFiles = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: 'audio/*',
-        copyToCacheDirectory: true,
+        copyToCacheDirectory: false, // Don't copy, use original URI
         multiple: true,
       });
       
       if (!result.canceled && result.assets) {
-        const newTracks: Track[] = result.assets.map((asset, index) => ({
-          id: `${Date.now()}-${index}`,
-          uri: asset.uri,
-          name: asset.name?.replace(/\.[^/.]+$/, '') || 'Unknown Track',
-          artist: 'Unknown Artist',
-        }));
+        const newTracks: Track[] = result.assets.map((asset, index) => {
+          const metadata = extractMetadata(asset.name || 'Unknown');
+          return {
+            id: `${Date.now()}-${index}`,
+            uri: asset.uri,
+            name: metadata.name,
+            artist: metadata.artist,
+          };
+        });
         
-        setTracks(prev => [...prev, ...newTracks]);
-        if (currentTrackIndex === -1 && newTracks.length > 0) {
+        // Check for duplicates
+        const existingUris = new Set(tracks.map(t => t.uri));
+        const uniqueNewTracks = newTracks.filter(t => !existingUris.has(t.uri));
+        
+        if (uniqueNewTracks.length < newTracks.length) {
+          Alert.alert(
+            'Duplicates Skipped',
+            `${newTracks.length - uniqueNewTracks.length} file(s) already in library.`
+          );
+        }
+        
+        setTracks(prev => [...prev, ...uniqueNewTracks]);
+        
+        // Auto-play first new track if none selected
+        if (currentTrackIndex === -1 && uniqueNewTracks.length > 0) {
           setCurrentTrackIndex(tracks.length);
         }
       }
     } catch (err) {
+      Alert.alert('Error', 'Failed to access files. Please check permissions.');
       console.error('Error picking files:', err);
     }
   };
 
+  // 🆕 NEW: Clear library
+  const clearLibrary = () => {
+    Alert.alert(
+      'Clear Library',
+      'Are you sure you want to remove all tracks?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { 
+          text: 'Clear', 
+          style: 'destructive',
+          onPress: async () => {
+            player.pause();
+            setTracks([]);
+            setCurrentTrackIndex(-1);
+            await AsyncStorage.removeItem(STORAGE_KEYS.TRACKS);
+          }
+        },
+      ]
+    );
+  };
+
   const togglePlayPause = useCallback(() => {
     if (currentTrackIndex === -1) {
+      Alert.alert('No Track Selected', 'Add music to start playing.');
       return;
     }
     
     if (status?.playing) {
-      console.log('Pausing...');
       player.pause();
     } else {
-      console.log('Playing...');
       player.play();
     }
   }, [currentTrackIndex, status?.playing, player]);
@@ -310,7 +456,6 @@ export default function MusicPlayerScreen() {
   const actualProgress = status?.duration > 0 ? (status.currentTime / status.duration) * 100 : 0;
   const displayProgress = isSeeking ? seekProgress : actualProgress;
 
-  // FIXED: Use .current for interpolate
   const spin = rotateAnim.interpolate({
     inputRange: [0, 1],
     outputRange: ['0deg', '360deg']
@@ -407,6 +552,16 @@ export default function MusicPlayerScreen() {
 
   const currentTrack = tracks[currentTrackIndex] || null;
 
+  // 🆕 NEW: Loading screen
+  if (isLoading) {
+    return (
+      <ThemedView style={[styles.container, styles.loadingContainer]}>
+        <ActivityIndicator size="large" color={ACCENT_COLOR} />
+        <Text style={styles.loadingText}>Loading Library...</Text>
+      </ThemedView>
+    );
+  }
+
   return (
     <ThemedView style={styles.container}>
       <StatusBar barStyle="light-content" />
@@ -419,10 +574,17 @@ export default function MusicPlayerScreen() {
           <Ionicons name="chevron-down" size={24} color="#8b92a8" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Now Playing</Text>
-        <TouchableOpacity style={styles.iconBtn} activeOpacity={0.7}>
-          <Ionicons name="ellipsis-horizontal" size={24} color="#8b92a8" />
+        <TouchableOpacity style={styles.iconBtn} activeOpacity={0.7} onPress={clearLibrary}>
+          <Ionicons name="trash-outline" size={20} color="#8b92a8" />
         </TouchableOpacity>
       </View>
+
+      {/* Error Banner */}
+      {error && (
+        <View style={styles.errorBanner}>
+          <Text style={styles.errorText}>{error}</Text>
+        </View>
+      )}
 
       <View style={styles.mainContent}>
         <View style={styles.leftPanel}>
@@ -494,6 +656,13 @@ export default function MusicPlayerScreen() {
             <Ionicons name="add-circle" size={20} color={ACCENT_COLOR} />
           </TouchableOpacity>
         )}
+        
+        {/* 🆕 NEW: Track counter */}
+        {tracks.length > 0 && (
+          <Text style={styles.trackCounter}>
+            {tracks.length} {tracks.length === 1 ? 'track' : 'tracks'} in library
+          </Text>
+        )}
       </View>
 
       <TouchableOpacity 
@@ -501,7 +670,7 @@ export default function MusicPlayerScreen() {
         onPress={pickMusicFiles}
         activeOpacity={0.7}
       >
-        <Ionicons name="list" size={24} color="#fff" />
+        <Ionicons name="add" size={28} color="#fff" />
       </TouchableOpacity>
     </ThemedView>
   );
@@ -511,6 +680,33 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: BG_COLOR,
+  },
+  
+  // 🆕 NEW: Loading styles
+  loadingContainer: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    color: '#8b92a8',
+    marginTop: 16,
+    fontSize: 16,
+  },
+  
+  // 🆕 NEW: Error banner
+  errorBanner: {
+    backgroundColor: 'rgba(255, 107, 107, 0.2)',
+    padding: 12,
+    marginHorizontal: 24,
+    marginTop: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 107, 107, 0.3)',
+  },
+  errorText: {
+    color: ACCENT_COLOR,
+    textAlign: 'center',
+    fontSize: 14,
   },
   
   blob: {
@@ -760,6 +956,14 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 14,
     fontWeight: '600',
+  },
+  
+  // 🆕 NEW: Track counter
+  trackCounter: {
+    color: '#666',
+    textAlign: 'center',
+    marginTop: 16,
+    fontSize: 12,
   },
   
   fab: {
