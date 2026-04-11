@@ -13,7 +13,9 @@
       "bundleIdentifier": "com.immanuel.sonic",
       "buildNumber": "1.0.0.1",
       "infoPlist": {
-        "UIBackgroundModes": ["audio"],
+        "UIBackgroundModes": [
+          "audio"
+        ],
         "NSDocumentsFolderUsageDescription": "Sonic needs access to your music files to play them offline."
       }
     },
@@ -32,7 +34,9 @@
         "READ_EXTERNAL_STORAGE",
         "READ_MEDIA_AUDIO",
         "FOREGROUND_SERVICE",
-        "WAKE_LOCK"
+        "WAKE_LOCK",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
       ]
     },
     "web": {
@@ -66,8 +70,10 @@
     },
     "extra": {
       "eas": {
-        "projectId": "your-project-id-here"
-      }
-    }
+        "projectId": "f377f22a-8c81-4c7c-95c1-f5c0bf52dc87"
+      },
+      "router": {}
+    },
+    "owner": "immanueljoy"
   }
 }
