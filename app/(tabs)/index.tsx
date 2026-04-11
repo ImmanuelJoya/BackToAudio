@@ -2,6 +2,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Ionicons } from '@expo/vector-icons';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import * as DocumentPicker from 'expo-document-picker';
+import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -25,23 +26,133 @@ interface Track {
 }
 
 const ACCENT_COLOR = '#FF6B6B';
-const BG_COLOR = '#1a1d29';
-const CARD_BG = '#232636';
-const SHADOW_DARK = '#12141c';
-const SHADOW_LIGHT = '#2a2e42';
+const BG_COLOR = '#0f1117';
+const CARD_BG = '#1a1d26';
+const SHADOW_DARK = '#0a0c10';
+const SHADOW_LIGHT = '#252a36';
 
-// Generate realistic waveform data
 const generateWaveform = (bars: number = 50): number[] => {
   return Array.from({ length: bars }, (_, i) => {
-    // Create varied heights for realistic look
     const base = 0.2 + Math.random() * 0.8;
-    // Make middle section slightly different
     const position = i / bars;
-    if (position > 0.4 && position < 0.6) {
-      return base * 1.2; // Slightly taller in middle
-    }
+    if (position > 0.4 && position < 0.6) return base * 1.2;
     return base;
   });
+};
+
+// FIXED: Smoother background animation
+const AnimatedMeshBackground = ({ isPlaying }: { isPlaying: boolean }) => {
+  const animValue = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    let animation: Animated.CompositeAnimation;
+    
+    if (isPlaying) {
+      animation = Animated.loop(
+        Animated.timing(animValue, {
+          toValue: 1,
+          duration: 10000,
+          useNativeDriver: false,
+        })
+      );
+      animation.start();
+    } else {
+      animValue.stopAnimation((value) => {
+        Animated.timing(animValue, {
+          toValue: Math.round(value),
+          duration: 1000,
+          useNativeDriver: false,
+        }).start();
+      });
+    }
+
+    return () => {
+      animation?.stop();
+    };
+  }, [isPlaying]);
+
+  const blob1X = animValue.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [0, 30, 0],
+  });
+  
+  const blob1Y = animValue.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [0, 20, 0],
+  });
+
+  const blob2X = animValue.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [0, -20, 0],
+  });
+
+  const blob2Scale = animValue.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [1, 1.1, 1],
+  });
+
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <LinearGradient
+        colors={['#0f1117', '#1a1d26']}
+        style={StyleSheet.absoluteFill}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+      />
+      
+      <Animated.View
+        style={[
+          styles.blob,
+          {
+            top: -100,
+            right: -100,
+            width: 400,
+            height: 400,
+            backgroundColor: 'rgba(255, 107, 107, 0.15)',
+            transform: [
+              { translateX: blob1X },
+              { translateY: blob1Y },
+              { scale: blob2Scale },
+            ],
+          },
+        ]}
+      />
+      
+      <Animated.View
+        style={[
+          styles.blob,
+          {
+            bottom: -150,
+            left: -100,
+            width: 500,
+            height: 500,
+            backgroundColor: 'rgba(107, 107, 255, 0.1)',
+            transform: [
+              { translateX: blob2X },
+              { scale: blob2Scale },
+            ],
+          },
+        ]}
+      />
+      
+      <Animated.View
+        style={[
+          styles.blob,
+          {
+            top: '40%',
+            left: '30%',
+            width: 300,
+            height: 300,
+            backgroundColor: 'rgba(255, 107, 107, 0.05)',
+            transform: [
+              { translateX: blob1X },
+              { translateY: blob2X },
+            ],
+          },
+        ]}
+      />
+    </View>
+  );
 };
 
 export default function MusicPlayerScreen() {
@@ -55,10 +166,10 @@ export default function MusicPlayerScreen() {
   const player = useAudioPlayer(null);
   const status = useAudioPlayerStatus(player);
   
-  const pulseAnim = useState(new Animated.Value(1))[0];
-  const rotateAnim = useState(new Animated.Value(0))[0];
+  // FIXED: Use useRef correctly for Animated.Value
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const rotateAnim = useRef(new Animated.Value(0)).current;
   
-  // Ref for waveform container layout
   const waveformRef = useRef<View>(null);
   const [waveformLayout, setWaveformLayout] = useState({ x: 0, width: 0 });
 
@@ -99,7 +210,6 @@ export default function MusicPlayerScreen() {
     }
   }, [currentTrackIndex, tracks]);
 
-  // Calculate seek percentage from touch X coordinate
   const calculateSeekPercent = (pageX: number): number => {
     if (waveformLayout.width === 0) return 0;
     const relativeX = pageX - waveformLayout.x;
@@ -107,7 +217,6 @@ export default function MusicPlayerScreen() {
     return Math.max(0, Math.min(100, percentage));
   };
 
-  // Pan responder for waveform seeking
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
@@ -131,8 +240,6 @@ export default function MusicPlayerScreen() {
         const percent = calculateSeekPercent(evt.nativeEvent.pageX);
         setSeekProgress(percent);
         setIsSeeking(false);
-        
-        // Apply the seek to player
         const seekTime = (percent / 100) * status.duration;
         player.seekTo(seekTime);
       },
@@ -165,16 +272,17 @@ export default function MusicPlayerScreen() {
     }
   };
 
-  const playTrack = useCallback((index: number) => {
-    if (index === currentTrackIndex) {
-      if (status?.playing) {
-        player.pause();
-      } else {
-        player.play();
-      }
+  const togglePlayPause = useCallback(() => {
+    if (currentTrackIndex === -1) {
+      return;
+    }
+    
+    if (status?.playing) {
+      console.log('Pausing...');
+      player.pause();
     } else {
-      setCurrentTrackIndex(index);
-      setIsLiked(false);
+      console.log('Playing...');
+      player.play();
     }
   }, [currentTrackIndex, status?.playing, player]);
 
@@ -199,18 +307,15 @@ export default function MusicPlayerScreen() {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // Calculate actual progress from player
   const actualProgress = status?.duration > 0 ? (status.currentTime / status.duration) * 100 : 0;
-  
-  // Use seek progress while dragging, otherwise use actual progress
   const displayProgress = isSeeking ? seekProgress : actualProgress;
 
+  // FIXED: Use .current for interpolate
   const spin = rotateAnim.interpolate({
     inputRange: [0, 1],
     outputRange: ['0deg', '360deg']
   });
 
-  // Waveform component with TRUE MIRROR EFFECT
   const WaveformSeekbar = () => {
     const totalBars = waveformData.length;
     const seekIndex = Math.floor((displayProgress / 100) * totalBars);
@@ -225,7 +330,6 @@ export default function MusicPlayerScreen() {
           setWaveformLayout({ x, width });
         }}
       >
-        {/* Top bars - main waveform */}
         <View style={styles.waveformRow}>
           {waveformData.map((height, index) => {
             const isPlayed = index <= seekIndex;
@@ -247,7 +351,6 @@ export default function MusicPlayerScreen() {
           })}
         </View>
         
-        {/* Bottom bars - MIRROR/REFLECTION (flipped) */}
         <View style={styles.waveformRowMirror}>
           {waveformData.map((height, index) => {
             const isPlayed = index <= seekIndex;
@@ -283,26 +386,32 @@ export default function MusicPlayerScreen() {
     </TouchableOpacity>
   );
 
-  const PlayButton = () => (
-    <TouchableOpacity 
-      onPress={() => playTrack(currentTrackIndex)}
-      style={[styles.playBtn, status?.playing && styles.playBtnActive]}
-      activeOpacity={0.7}
-      hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }}
-    >
-      <Ionicons 
-        name={status?.playing ? "pause" : "play"} 
-        size={28} 
-        color={status?.playing ? ACCENT_COLOR : '#fff'} 
-      />
-    </TouchableOpacity>
-  );
+  const PlayPauseButton = () => {
+    const isPlaying = status?.playing;
+    
+    return (
+      <TouchableOpacity 
+        onPress={togglePlayPause}
+        style={[styles.playBtn, isPlaying && styles.playBtnActive]}
+        activeOpacity={0.7}
+        hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }}
+      >
+        <Ionicons 
+          name={isPlaying ? "pause" : "play"} 
+          size={28} 
+          color={isPlaying ? ACCENT_COLOR : '#fff'} 
+        />
+      </TouchableOpacity>
+    );
+  };
 
   const currentTrack = tracks[currentTrackIndex] || null;
 
   return (
     <ThemedView style={styles.container}>
       <StatusBar barStyle="light-content" />
+      
+      <AnimatedMeshBackground isPlaying={!!status?.playing} />
       
       {/* Header */}
       <View style={styles.header}>
@@ -315,9 +424,7 @@ export default function MusicPlayerScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Main Content */}
       <View style={styles.mainContent}>
-        {/* Left Side - Track Info & Controls */}
         <View style={styles.leftPanel}>
           <View style={styles.trackInfoSection}>
             <Text style={styles.trackTitle} numberOfLines={2}>
@@ -331,7 +438,7 @@ export default function MusicPlayerScreen() {
           <View style={styles.controlStrip}>
             <ControlButton icon="repeat" size={18} />
             <ControlButton icon="play-skip-back" onPress={playPrevious} />
-            <PlayButton />
+            <PlayPauseButton />
             <ControlButton icon="play-skip-forward" onPress={playNext} />
             <TouchableOpacity 
               style={[styles.likeBtn, isLiked && styles.likeBtnActive]}
@@ -348,7 +455,6 @@ export default function MusicPlayerScreen() {
           </View>
         </View>
 
-        {/* Right Side - Album Art */}
         <View style={styles.rightPanel}>
           <View style={styles.albumContainer}>
             <View style={styles.albumRing}>
@@ -368,7 +474,6 @@ export default function MusicPlayerScreen() {
         </View>
       </View>
 
-      {/* Bottom - Mirrored Waveform Seekbar */}
       <View style={styles.bottomSection}>
         <View style={styles.timeRow}>
           <Text style={styles.timeText}>
@@ -408,7 +513,12 @@ const styles = StyleSheet.create({
     backgroundColor: BG_COLOR,
   },
   
-  // Header
+  blob: {
+    position: 'absolute',
+    borderRadius: 200,
+    opacity: 0.6,
+  },
+  
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -427,186 +537,164 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: CARD_BG,
+    backgroundColor: 'rgba(26, 29, 38, 0.8)',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: SHADOW_DARK,
-    shadowOffset: { width: 3, height: 3 },
-    shadowOpacity: 0.5,
-    shadowRadius: 6,
-    elevation: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderColor: 'rgba(255,255,255,0.1)',
   },
   
-  // Main Content
   mainContent: {
     flex: 1,
     flexDirection: 'row',
-    paddingHorizontal: 24,
-    paddingTop: 20,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    alignItems: 'center',
   },
   
-  // Left Panel
   leftPanel: {
-    width: 100,
+    width: 110,
     justifyContent: 'center',
     alignItems: 'flex-start',
     zIndex: 10,
+    paddingRight: 10,
   },
   trackInfoSection: {
-    marginBottom: 40,
-    width: 120,
+    marginBottom: 30,
+    width: 140,
+    minHeight: 80,
+    justifyContent: 'center',
   },
   trackTitle: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '800',
     color: '#fff',
     marginBottom: 8,
-    lineHeight: 30,
+    lineHeight: 28,
+    textShadowColor: 'rgba(255,107,107,0.3)',
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 20,
   },
   trackArtist: {
     fontSize: 14,
     color: '#8b92a8',
+    marginTop: 4,
   },
   
-  // Control Strip
   controlStrip: {
-    backgroundColor: CARD_BG,
+    backgroundColor: 'rgba(26, 29, 38, 0.6)',
     borderRadius: 30,
-    paddingVertical: 20,
+    paddingVertical: 16,
     paddingHorizontal: 12,
     alignItems: 'center',
-    gap: 16,
-    shadowColor: SHADOW_DARK,
-    shadowOffset: { width: 6, height: 6 },
-    shadowOpacity: 0.5,
-    shadowRadius: 10,
-    elevation: 12,
+    gap: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderColor: 'rgba(255,255,255,0.08)',
   },
   controlBtn: {
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: BG_COLOR,
+    backgroundColor: 'rgba(15, 17, 23, 0.8)',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: SHADOW_DARK,
-    shadowOffset: { width: 3, height: 3 },
-    shadowOpacity: 0.4,
-    shadowRadius: 5,
-    elevation: 6,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.03)',
+    borderColor: 'rgba(255,255,255,0.05)',
     zIndex: 100,
   },
   controlBtnActive: {
+    borderColor: 'rgba(255,107,107,0.3)',
     shadowColor: ACCENT_COLOR,
-    shadowOpacity: 0.3,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.5,
+    shadowRadius: 10,
   },
   playBtn: {
     width: 56,
     height: 56,
     borderRadius: 18,
-    backgroundColor: BG_COLOR,
+    backgroundColor: 'rgba(15, 17, 23, 0.9)',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: SHADOW_DARK,
-    shadowOffset: { width: 4, height: 4 },
-    shadowOpacity: 0.5,
-    shadowRadius: 8,
-    elevation: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderColor: 'rgba(255,255,255,0.1)',
     zIndex: 100,
   },
   playBtnActive: {
+    borderColor: ACCENT_COLOR,
     shadowColor: ACCENT_COLOR,
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.6,
+    shadowRadius: 15,
   },
   likeBtn: {
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: BG_COLOR,
+    backgroundColor: 'rgba(15, 17, 23, 0.8)',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: SHADOW_DARK,
-    shadowOffset: { width: 3, height: 3 },
-    shadowOpacity: 0.4,
-    shadowRadius: 5,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.03)',
+    borderColor: 'rgba(255,255,255,0.05)',
     zIndex: 100,
   },
   likeBtnActive: {
-    shadowColor: ACCENT_COLOR,
-    shadowOpacity: 0.3,
+    borderColor: 'rgba(255,107,107,0.5)',
+    backgroundColor: 'rgba(255,107,107,0.1)',
   },
   
-  // Right Panel
   rightPanel: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    marginLeft: -20,
+    marginLeft: 0,
   },
   albumContainer: {
     position: 'relative',
-    width: 280,
-    height: 280,
+    width: 260,
+    height: 260,
     justifyContent: 'center',
     alignItems: 'center',
   },
   albumRing: {
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    backgroundColor: CARD_BG,
+    width: 240,
+    height: 240,
+    borderRadius: 120,
+    backgroundColor: 'rgba(26, 29, 38, 0.4)',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: SHADOW_DARK,
-    shadowOffset: { width: 10, height: 10 },
-    shadowOpacity: 0.6,
-    shadowRadius: 20,
-    elevation: 20,
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    shadowColor: ACCENT_COLOR,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.2,
+    shadowRadius: 30,
   },
   albumRingInner: {
-    width: 220,
-    height: 220,
-    borderRadius: 110,
-    backgroundColor: BG_COLOR,
+    width: 200,
+    height: 200,
+    borderRadius: 100,
+    backgroundColor: 'rgba(15, 17, 23, 0.6)',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 4, height: 4 },
-    shadowOpacity: 0.5,
-    shadowRadius: 10,
-    elevation: 10,
-    borderWidth: 3,
-    borderColor: SHADOW_LIGHT,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.15)',
   },
   albumArtWrapper: {
-    width: 180,
-    height: 180,
-    borderRadius: 90,
+    width: 160,
+    height: 160,
+    borderRadius: 80,
     overflow: 'hidden',
   },
   albumArt: {
     width: '100%',
     height: '100%',
-    backgroundColor: '#2a2e42',
+    backgroundColor: 'rgba(42, 46, 66, 0.8)',
     justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: 90,
+    borderRadius: 80,
   },
   
-  // Bottom Section
   bottomSection: {
     paddingHorizontal: 24,
     paddingBottom: 50,
@@ -625,7 +713,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   
-  // Waveform - TRUE MIRROR EFFECT
   waveformContainer: {
     height: 110,
     width: width - 48,
@@ -634,7 +721,7 @@ const styles = StyleSheet.create({
   },
   waveformRow: {
     flexDirection: 'row',
-    alignItems: 'flex-end', // Align to bottom (top row grows up)
+    alignItems: 'flex-end',
     justifyContent: 'center',
     height: 50,
     gap: 2,
@@ -642,7 +729,7 @@ const styles = StyleSheet.create({
   },
   waveformRowMirror: {
     flexDirection: 'row',
-    alignItems: 'flex-start', // Align to top (bottom row grows down for mirror effect)
+    alignItems: 'flex-start',
     justifyContent: 'center',
     height: 50,
     gap: 2,
@@ -655,7 +742,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#4a4f63',
   },
   
-  // Add Button
   addButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -664,13 +750,11 @@ const styles = StyleSheet.create({
     marginTop: 30,
     paddingVertical: 12,
     paddingHorizontal: 24,
-    backgroundColor: CARD_BG,
+    backgroundColor: 'rgba(26, 29, 38, 0.6)',
     borderRadius: 16,
     gap: 8,
-    shadowColor: SHADOW_DARK,
-    shadowOffset: { width: 4, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
   },
   addButtonText: {
     color: '#fff',
@@ -678,7 +762,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   
-  // FAB
   fab: {
     position: 'absolute',
     bottom: 30,
@@ -690,9 +773,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: ACCENT_COLOR,
-    shadowOffset: { width: 4, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.6,
+    shadowRadius: 20,
     elevation: 10,
     zIndex: 1000,
   },
