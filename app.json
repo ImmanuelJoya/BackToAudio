@@ -4,10 +4,9 @@
     "slug": "sonic-music",
     "version": "1.0.0-beta.1",
     "orientation": "portrait",
-    "icon": "./assets/images/sonic_icon.png",
+    "icon": "./assets/images/walkMan.png",
     "scheme": "sonic",
     "userInterfaceStyle": "dark",
-    "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.immanuel.sonic",
@@ -28,7 +27,6 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "READ_EXTERNAL_STORAGE",
@@ -62,7 +60,10 @@
         {
           "microphonePermission": "Sonic does not use the microphone."
         }
-      ]
+      ],
+      "expo-web-browser",
+      "expo-font",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,
