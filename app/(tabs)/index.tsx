@@ -23,7 +23,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 const { width, height } = Dimensions.get('window');
 
-// 🆕 NEW: Storage keys
+
 const STORAGE_KEYS = {
   TRACKS: '@sonic_tracks',
   LAST_PLAYED: '@sonic_last_played',
