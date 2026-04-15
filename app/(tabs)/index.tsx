@@ -54,12 +54,12 @@ const generateWaveform = (bars: number = 50): number[] => {
   });
 };
 
-// 🆕 NEW: Extract metadata from filename
+
 const extractMetadata = (filename: string): { name: string; artist: string } => {
-  // Remove extension
+  
   const nameWithoutExt = filename.replace(/\.[^/.]+$/, '');
 
-  // Try to split by common separators: " - ", " – ", "-", "–"
+  // Tryin to split by common separators: " - ", " – ", "-", "–"
   const separators = [' - ', ' – ', '-', '–'];
   for (const sep of separators) {
     const parts = nameWithoutExt.split(sep);
@@ -71,7 +71,7 @@ const extractMetadata = (filename: string): { name: string; artist: string } => 
     }
   }
 
-  // If no separator found, return as-is
+  
   return {
     name: nameWithoutExt,
     artist: 'Unknown Artist',
@@ -193,7 +193,7 @@ const AnimatedMeshBackground = ({ isPlaying }: { isPlaying: boolean }) => {
 };
 
 export default function MusicPlayerScreen() {
-  // 🆕 NEW: Loading state
+  
   const [isLoading, setIsLoading] = useState(true);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [currentTrackIndex, setCurrentTrackIndex] = useState<number>(-1);
@@ -212,19 +212,19 @@ export default function MusicPlayerScreen() {
   const waveformRef = useRef<View>(null);
   const [waveformLayout, setWaveformLayout] = useState({ x: 0, width: 0 });
 
-  // 🆕 NEW: Load saved tracks on mount
+  
   useEffect(() => {
     loadSavedTracks();
   }, []);
 
-  // 🆕 NEW: Save tracks whenever they change
+  
   useEffect(() => {
     if (!isLoading) {
       saveTracks();
     }
   }, [tracks, currentTrackIndex]);
 
-  // 🆕 NEW: Load tracks from storage
+  
   const loadSavedTracks = async () => {
     try {
       const savedTracks = await AsyncStorage.getItem(STORAGE_KEYS.TRACKS);
@@ -232,7 +232,7 @@ export default function MusicPlayerScreen() {
 
       if (savedTracks) {
         const parsed = JSON.parse(savedTracks);
-        // Validate URIs still exist
+        
         const validTracks = await validateTracks(parsed);
         setTracks(validTracks);
 
@@ -250,7 +250,7 @@ export default function MusicPlayerScreen() {
     }
   };
 
-  // 🆕 NEW: Validate tracks still exist
+  
   const validateTracks = async (trackList: Track[]): Promise<Track[]> => {
     const validTracks: Track[] = [];
     for (const track of trackList) {
@@ -260,13 +260,13 @@ export default function MusicPlayerScreen() {
           validTracks.push(track);
         }
       } catch {
-        // File doesn't exist, skip it
+        
       }
     }
     return validTracks;
   };
 
-  // 🆕 NEW: Save tracks to storage
+  
   const saveTracks = async () => {
     try {
       await AsyncStorage.setItem(STORAGE_KEYS.TRACKS, JSON.stringify(tracks));
@@ -355,7 +355,7 @@ export default function MusicPlayerScreen() {
     })
   ).current;
 
-  // 🆕 NEW: Improved file picker with metadata
+  
   const pickMusicFiles = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
@@ -375,7 +375,7 @@ export default function MusicPlayerScreen() {
           };
         });
 
-        // Check for duplicates
+        
         const existingUris = new Set(tracks.map(t => t.uri));
         const uniqueNewTracks = newTracks.filter(t => !existingUris.has(t.uri));
 
